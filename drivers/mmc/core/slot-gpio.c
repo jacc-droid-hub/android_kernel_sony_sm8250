@@ -18,6 +18,7 @@
 #include <linux/module.h>
 #include <linux/slab.h>
 #include <linux/extcon.h>
+#include <linux/sony_ext_uim_ctrl.h>
 
 #include "slot-gpio.h"
 
@@ -27,6 +28,7 @@ struct mmc_gpio {
 	bool override_ro_active_level;
 	bool override_cd_active_level;
 	irqreturn_t (*cd_gpio_isr)(int irq, void *dev_id);
+	bool tray_closed;	/* card detect: the SIM2/SD tray is in */
 	char *ro_label;
 	u32 cd_debounce_delay_ms;
 	char cd_label[];
@@ -41,6 +43,15 @@ static irqreturn_t mmc_gpio_cd_irqt(int irq, void *dev_id)
 
 	pr_debug("%s: cd gpio irq, gpio state %d (CARD_%s)\n",
 		mmc_hostname(host), present, present?"INSERT":"REMOVAL");
+
+	/*
+	 * Sony's hybrid SIM2/microSD tray: the SIM2 detect line is only enabled
+	 * while the tray is in without an SD card (see mmc_rescan_try_freq()).
+	 * Pulling the tray disables it so the modem sees SIM2 go away.
+	 */
+	ctx->tray_closed = mmc_gpio_get_cd(host) > 0;
+	if (!ctx->tray_closed)
+		sony_ext_uim_ctrl_set_uim2_detect_en(0);
 
 	host->trigger_card_event = true;
 	mmc_detect_change(host, msecs_to_jiffies(ctx->cd_debounce_delay_ms));
@@ -156,6 +167,8 @@ void mmc_gpiod_request_cd_irq(struct mmc_host *host)
 	 */
 	if (!(host->caps & MMC_CAP_NEEDS_POLL))
 		irq = gpiod_to_irq(ctx->cd_gpio);
+
+	ctx->tray_closed = mmc_gpio_get_cd(host) > 0;
 
 	if (irq >= 0) {
 		if (!ctx->cd_gpio_isr)
@@ -407,3 +420,16 @@ bool mmc_can_gpio_ro(struct mmc_host *host)
 	return ctx->ro_gpio ? true : false;
 }
 EXPORT_SYMBOL(mmc_can_gpio_ro);
+
+/*
+ * Enable or disable Sony's SIM2 detect line, but only while the tray is in:
+ * the core enables it when the closed tray holds no SD card (a SIM2 instead).
+ */
+void mmc_gpio_tray_close_set_uim2(struct mmc_host *host, int value)
+{
+	struct mmc_gpio *ctx = host->slot.handler_priv;
+
+	if (ctx && ctx->tray_closed)
+		sony_ext_uim_ctrl_set_uim2_detect_en(value);
+}
+EXPORT_SYMBOL(mmc_gpio_tray_close_set_uim2);
