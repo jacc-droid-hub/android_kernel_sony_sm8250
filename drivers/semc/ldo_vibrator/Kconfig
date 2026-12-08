@@ -1,0 +1,6 @@
+config LDO_VIBRATOR
+	tristate "Sony LDO/GPIO vibrator"
+	depends on LEDS_CLASS && OF_GPIO
+	help
+	  Driver for the ERM vibrator motor switched by a PMIC GPIO on the
+	  Xperia PRO (pdx204), exposed as the "vibrator" LED class device.

@@ -11,4 +11,5 @@ obj-y				+= sony_camera/
 obj-y				+= slg51000_regulator/
 obj-y				+= powerkey_forcecrash/
 obj-y				+= pn553/
+obj-$(CONFIG_LDO_VIBRATOR)	+= ldo_vibrator/
 header-y			+= include/

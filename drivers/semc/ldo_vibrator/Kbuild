@@ -1,1 +1,1 @@
-obj-m := ldo_vibrator.o
+obj-$(CONFIG_LDO_VIBRATOR) := ldo_vibrator.o
