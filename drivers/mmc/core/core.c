@@ -36,7 +36,6 @@
 #include <linux/mmc/mmc.h>
 #include <linux/mmc/sd.h>
 #include <linux/mmc/slot-gpio.h>
-#include <linux/sony_ext_uim_ctrl.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/mmc.h>
@@ -3505,12 +3504,9 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
 		if (!mmc_attach_sdio(host))
 			return 0;
 
-	if (!(host->caps2 & MMC_CAP2_NO_SD)) {
+	if (!(host->caps2 & MMC_CAP2_NO_SD))
 		if (!mmc_attach_sd(host))
 			return 0;
-		/* Tray in but no SD card: it holds a SIM2, enable its detect line */
-		mmc_gpio_tray_close_set_uim2(host, 1);
-	}
 
 	if (!(host->caps2 & MMC_CAP2_NO_MMC))
 		if (!mmc_attach_mmc(host))
@@ -3617,6 +3613,8 @@ void mmc_rescan(struct work_struct *work)
 		return;
 	host->rescan_entered = 1;
 
+	mmc_gpio_update_uim2(host);
+
 	if (host->trigger_card_event && host->ops->card_event) {
 		mmc_claim_host(host);
 		host->ops->card_event(host);
@@ -3699,7 +3697,7 @@ void mmc_stop_host(struct mmc_host *host)
 	host->rescan_disable = 1;
 	cancel_delayed_work_sync(&host->detect);
 
-	sony_ext_uim_ctrl_set_uim2_detect_en(0);
+	mmc_gpio_disable_uim2(host);
 
 	/* clear pm flags now and let card drivers set them as needed */
 	host->pm_flags = 0;
